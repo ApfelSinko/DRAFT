@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DRAFT // Параметрический САПР</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">◈ DRAFT <span class="sub">PARAMETRIC CAD</span></div>
+    <div class="prop-group">
+      <label>Линия:
+        <select id="line-style" onchange="curStyle.dash=this.value">
+          <option value="solid">Сплошная</option>
+          <option value="dashed">Штриховая</option>
+          <option value="center">Осевая</option>
+        </select>
+      </label>
+      <label>Толщина:
+        <select id="line-width" onchange="curStyle.width=+this.value">
+          <option value="1">0.25 мм</option>
+          <option value="2" selected>0.5 мм</option>
+          <option value="3.5">0.8 мм</option>
+        </select>
+      </label>
+      <label>Цвет:
+        <input type="color" id="line-color" value="#2c302e" onchange="curStyle.color=this.value">
+      </label>
+      <label>Шрифт:
+        <input type="number" id="font-size" value="16" min="8" max="72" style="width:48px;" onchange="curStyle.fontSize=+this.value">
+      </label>
+    </div>
+    <div class="actions">
+      <button onclick="undo()" title="Ctrl+Z">↩ Отмена</button>
+      <button onclick="rotateSelected()" title="Повернуть на 90°">↻ 90°</button>
+      <button onclick="mirrorSelected()" title="Отразить">⇄ Зеркало</button>
+      <button onclick="saveJSON()">💾 JSON</button>
+      <button onclick="document.getElementById('file-in').click()">📂 Открыть</button>
+      <input type="file" id="file-in" accept=".json" style="display:none;" onchange="loadJSON(event)">
+      <button onclick="toggleStamp()" id="stamp-btn" class="active">📋 Штамп</button>
+      <button onclick="exportPNG()">📥 PNG</button>
+      <button onclick="clearSheet()" style="color:#a64b4b;">Очистить</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="toolbar" id="toolbar">
+      <button class="tool active" data-tool="select">↖ Выбор / Двиг.</button>
+      <button class="tool" data-tool="trim">✂️ Усечь</button>
+      <button class="tool" data-tool="point">• Точка (имя)</button>
+      <button class="tool" data-tool="line">╱ Отрезок</button>
+      <button class="tool" data-tool="infline">⇿ Прямая</button>
+      <button class="tool" data-tool="poly">⌇ Полилиния</button>
+      <button class="tool" data-tool="rect">▭ Прямоуг.</button>
+      <button class="tool" data-tool="circle">◯ Окружность</button>
+      <button class="tool" data-tool="circle3">◎ Окружн. (3 т.)</button>
+      <button class="tool" data-tool="arc">◠ Дуга (3 т.)</button>
+      <button class="tool" data-tool="parallel">∥ Параллельн.</button>
+      <button class="tool" data-tool="perpTo">⟘ Перп. к точке</button>
+      <button class="tool" data-tool="perpFrom">⟙ Перп. от точки</button>
+      <button class="tool" data-tool="perp">⊥ Ср. перпенд.</button>
+      <button class="tool" data-tool="bisector">⦠ Биссектриса</button>
+      <button class="tool" data-tool="tangent">⊘ Касательная</button>
+      <button class="tool" data-tool="biTangent">⚭ Общ. касат.</button>
+      <button class="tool" data-tool="fixedAngle">📐 Угол (задать °)</button>
+      <button class="tool" data-tool="arrow">↗ Выноска</button>
+      <button class="tool" data-tool="dim">↔ Размер (мм)</button>
+      <button class="tool" data-tool="angle">∠ Угол (°)</button>
+      <button class="tool" data-tool="area">📐 Площадь/Перим.</button>
+      <button class="tool" data-tool="text">T Текст / Символы</button>
+      <button class="tool" data-tool="erase">⌫ Ластик</button>
+    </aside>
+
+    <section class="canvas-wrap">
+      <canvas id="cad-canvas"></canvas>
+
+      <div id="text-modal" class="text-modal" style="display:none;">
+        <div class="sym-title" id="modal-title">Надпись / Имя точки</div>
+        <div class="sym-bar">
+          <button type="button" onclick="insSym('△')">△</button>
+          <button type="button" onclick="insSym('∠')">∠</button>
+          <button type="button" onclick="insSym('⌒')">⌒</button>
+          <button type="button" onclick="insSym('⊙')">⊙</button>
+          <button type="button" onclick="insSym('⊥')">⊥</button>
+          <button type="button" onclick="insSym('∥')">∥</button>
+          <button type="button" onclick="insSym('≅')">≅</button>
+          <button type="button" onclick="insSym('∼')">∼</button>
+          <button type="button" onclick="insSym('°')">°</button>
+          <button type="button" onclick="insSym('′')">′</button>
+        </div>
+        <div class="sym-bar">
+          <button type="button" onclick="insSym('α')">α</button><button type="button" onclick="insSym('β')">β</button>
+          <button type="button" onclick="insSym('γ')">γ</button><button type="button" onclick="insSym('δ')">δ</button>
+          <button type="button" onclick="insSym('ε')">ε</button><button type="button" onclick="insSym('ζ')">ζ</button>
+          <button type="button" onclick="insSym('η')">η</button><button type="button" onclick="insSym('θ')">θ</button>
+          <button type="button" onclick="insSym('ι')">ι</button><button type="button" onclick="insSym('κ')">κ</button>
+          <button type="button" onclick="insSym('λ')">λ</button><button type="button" onclick="insSym('μ')">μ</button>
+          <button type="button" onclick="insSym('ν')">ν</button><button type="button" onclick="insSym('ξ')">ξ</button>
+          <button type="button" onclick="insSym('ο')">ο</button><button type="button" onclick="insSym('π')">π</button>
+          <button type="button" onclick="insSym('ρ')">ρ</button><button type="button" onclick="insSym('σ')">σ</button>
+          <button type="button" onclick="insSym('τ')">τ</button><button type="button" onclick="insSym('υ')">υ</button>
+          <button type="button" onclick="insSym('φ')">φ</button><button type="button" onclick="insSym('χ')">χ</button>
+          <button type="button" onclick="insSym('ψ')">ψ</button><button type="button" onclick="insSym('ω')">ω</button>
+        </div>
+        <div class="sym-bar">
+          <span class="sub-lbl">Индекс:</span>
+          <button type="button" onclick="insSym('₀')">₀</button><button type="button" onclick="insSym('₁')">₁</button>
+          <button type="button" onclick="insSym('₂')">₂</button><button type="button" onclick="insSym('₃')">₃</button>
+          <button type="button" onclick="insSym('₄')">₄</button><button type="button" onclick="insSym('₅')">₅</button>
+          <button type="button" onclick="insSym('₆')">₆</button><button type="button" onclick="insSym('₇')">₇</button>
+          <button type="button" onclick="insSym('₈')">₈</button><button type="button" onclick="insSym('₉')">₉</button>
+        </div>
+        <div class="text-row">
+          <input type="text" id="text-input" placeholder="Напр: △ABC ≅ △A₁B₁C₁...">
+          <button onclick="confirmText()">ОК</button>
+        </div>
+      </div>
+
+      <div id="angle-panel" class="angle-panel" style="display:none;">
+        <div class="ap-title">Параметры угла и касательной</div>
+        <label>Дужка:
+          <select id="ang-arcs" onchange="angleCfg.arcs=this.value">
+            <option value="1">1 дужка</option>
+            <option value="2">2 дужки</option>
+            <option value="3">3 дужки</option>
+            <option value="tick">Дуга со штрихом</option>
+            <option value="right">Прямой угол (90°)</option>
+          </select>
+        </label>
+        <label>Подпись:
+          <select id="ang-mode" onchange="angleCfg.mode=this.value">
+            <option value="deg">Градусы (45.0°)</option>
+            <option value="greek">Буква (α, β, γ...)</option>
+            <option value="both">Буква + градусы</option>
+            <option value="none">Без подписи</option>
+          </select>
+        </label>
+        <label>Буква:
+          <select id="ang-greek" onchange="angleCfg.greek=this.value">
+            <option value="α">α</option><option value="β">β</option><option value="γ">γ</option>
+            <option value="δ">δ</option><option value="ε">ε</option><option value="ζ">ζ</option>
+            <option value="η">η</option><option value="θ">θ</option><option value="ι">ι</option>
+            <option value="κ">κ</option><option value="λ">λ</option><option value="μ">μ</option>
+            <option value="ν">ν</option><option value="ξ">ξ</option><option value="ο">ο</option>
+            <option value="π">π</option><option value="ρ">ρ</option><option value="σ">σ</option>
+            <option value="τ">τ</option><option value="υ">υ</option><option value="φ">φ</option>
+            <option value="χ">χ</option><option value="ψ">ψ</option><option value="ω">ω</option>
+          </select>
+        </label>
+        <label>Задать угол (°):
+          <input type="number" id="ang-custom-deg" value="45" min="-360" max="360" step="0.5" style="width:70px;" onchange="angleCfg.customDeg=+this.value">
+        </label>
+        <label>Тип / Направл.:
+          <select id="ang-dir" onchange="angleCfg.dir=+this.value">
+            <option value="-1">↺ Против час. / Внешн.</option>
+            <option value="1">↻ По час. / Внутр.</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <aside class="right-panel">
+      <div class="rp-section">
+        <div class="rp-head">
+          <span>📑 Слои чертежа</span>
+          <button class="mini" onclick="addLayer()">+ Слой</button>
+        </div>
+        <div id="layers-list" class="layers-list"></div>
+      </div>
+
+      <div class="rp-section">
+        <div class="rp-head">
+          <span>📐 Замер контура</span>
+          <button class="mini" onclick="resetAreaSelection()" title="Сбросить выбранные отрезки">Сброс</button>
+        </div>
+        <div id="measure-box" class="measure-box">Выбери «Площадь/Перим.» и кликай по сторонам замкнутого контура.</div>
+      </div>
+
+      <div class="rp-section">
+        <div class="rp-head"><span>🔗 Параметрика</span></div>
+        <div class="hint-small">Двойной клик по точке переименует её. При перетаскивании точки все привязанные линии и окружности пересчитываются автоматически.</div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="statusbar">
+    <div class="toggles">
+      <button id="snap-grid-btn" class="mini active" onclick="toggleOpt('snapGrid', this)">⊞ Сетка</button>
+      <button id="snap-obj-btn" class="mini active" onclick="toggleOpt('snapObj', this)">⌖ Магнит</button>
+      <button id="ortho-btn" class="mini" onclick="toggleOpt('ortho', this)">∟ Орто (90°)</button>
+    </div>
+    <div class="coords" id="coords-readout">X: 0 мм | Y: 0 мм | Масштаб: 100%</div>
+    <div class="hint" id="tool-hint">Кликни по элементу для выделения или переноса</div>
+  </footer>
+
+  <script src="cad.js"></script>
+  <script src="tools.js"></script>
+</body>
+</html>
+
